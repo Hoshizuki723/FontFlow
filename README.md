@@ -1,7 +1,7 @@
 <div align="center">
   <img src="icon.png" width="108" height="108" alt="FontFlow Icon" />
   <h1>FontFlow</h1>
-  <p><strong>Android 分应用字体接管模块 × 内置字体测试 × 纯 Kotlin 离线字体修改</strong></p>
+  <p><strong>Android 分应用字体接管模块 × 字体测试 × 纯 Kotlin 离线字体修改</strong></p>
 
   <p>
     <a href="https://github.com/Hoshizuki723/FontFlow/releases"><img src="https://img.shields.io/github/v/release/Hoshizuki723/FontFlow?include_prereleases&style=flat-square&color=4442D6" alt="Release" /></a>
@@ -13,7 +13,7 @@
 
   <p>
     <a href="#-核心特性">核心特性</a> •
-    <a href="#-离线字体修改18-大工具">字体修改</a> •
+    <a href="#-离线字体修改18项工具">字体修改</a> •
     <a href="#-快速上手">快速上手</a> •
     <a href="#-常见问题">常见问题</a> •
     <a href="ABOUT.md">关于项目</a>
@@ -24,7 +24,7 @@
 
 ## ✨ 简介
 
-**FontFlow** 是一款面向现代 Android（API 29+）的轻量级全能字体工具套件。它最初用于解决海外与应用内置字库无视系统全局字体及可变字重的问题；如今已演进为集 **LSPosed 分应用五槽换字引擎**（含可选 Native / WebView 强制模式）、**内置字体测试** 与 **纯 Kotlin 离线字体修改工具** 于一体的完整方案，并支持免 Root **「工具模式」** 独立运行。
+**FontFlow** 是一款面向现代 Android（API 29+）的轻量级全能字体工具套件。它最初用于解决海外与应用内置字库无视系统全局字体及可变字重的问题；如今已演进为集 **LSPosed 分应用五槽换字引擎**（含可选 Native / WebView 强制模式）、**字体测试** 与 **纯 Kotlin 离线字体修改工具** 于一体的完整方案，并支持免 Root **「工具模式」** 独立运行。
 
 整套 OpenType / TrueType、可变字体（`gvar` / `avar` / `HVAR`）、CFF1/CFF2 与 WOFF/WOFF2 编解码及并行几何修改引擎均由纯 Kotlin 本地手写；同时内置可选的 16 KB 页对齐轻量 Native 重定向组件用于按需接管 Flutter / XWeb / 小程序 / 内置网页，R8 压缩后安装包依然控制在 **~6 MB**。
 
@@ -76,9 +76,9 @@
 
 ---
 
-## 🔧 离线字体修改（18 大工具）
+## 🔧 离线字体修改（18项工具）
 
-内置纯 Kotlin 手写的 SFNT 容器、OpenType `gvar` / `avar` / `HVAR`、CFF1/CFF2 与 WOFF/WOFF2 编解码引擎，核心轮廓计算全线支持多核并行加速，覆盖 **18 大离线工具**并配有实时矢量/排版预览、置顶预览与双指缩放对比弹窗：
+内置纯 Kotlin 手写的 SFNT 容器、OpenType `gvar` / `avar` / `HVAR`、CFF1/CFF2 与 WOFF/WOFF2 编解码引擎，核心轮廓计算全线支持多核并行加速，覆盖 **18项离线工具**并配有实时矢量/排版预览、置顶预览与双指缩放对比弹窗：
 
 | 工具名称 | 核心能力 |
 | :--- | :--- |
