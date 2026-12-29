@@ -24,9 +24,9 @@
 
 ## ✨ 简介
 
-**FontFlow** 是一款面向现代 Android（API 29+）的轻量级全能字体工具套件。它最初用于解决海外与应用内置字库无视系统全局字体及可变字重的问题；如今已演进为集 **LSPosed 分应用五槽换字引擎**（含可选 Native / WebView 强制模式）、**内置字体测试** 与 **纯 Kotlin 18 大离线字体修改工具** 于一体的完整方案，并支持免 Root **「工具模式」** 独立运行。
+**FontFlow** 是一款面向现代 Android（API 29+）的轻量级全能字体工具套件。它最初用于解决海外与应用内置字库无视系统全局字体及可变字重的问题；如今已演进为集 **LSPosed 分应用五槽换字引擎**（含可选 Native / WebView 强制模式）、**内置字体测试** 与 **纯 Kotlin 离线字体修改工具** 于一体的完整方案，并支持免 Root **「工具模式」** 独立运行。
 
-整套 OpenType / TrueType、可变字体（`gvar` / `avar` / `HVAR`）、CFF1/CFF2 与 WOFF/WOFF2 编解码及并行几何修改引擎均由纯 Kotlin 本地手写；同时内置可选的 16 KB 页对齐轻量 Native 重定向组件用于按需接管 Flutter / XWeb / 小程序 / 内置网页，R8 压缩后安装包依然控制在 **~5.8 MB**。
+整套 OpenType / TrueType、可变字体（`gvar` / `avar` / `HVAR`）、CFF1/CFF2 与 WOFF/WOFF2 编解码及并行几何修改引擎均由纯 Kotlin 本地手写；同时内置可选的 16 KB 页对齐轻量 Native 重定向组件用于按需接管 Flutter / XWeb / 小程序 / 内置网页，R8 压缩后安装包依然控制在 **~6 MB**。
 
 <!--
 ## 📸 界面预览
@@ -38,7 +38,7 @@
       <td align="center"><img src="screenshots/home.png" width="200" alt="主页概览" /><br /><sub>主页自检与字体预览</sub></td>
       <td align="center"><img src="screenshots/apps.png" width="200" alt="应用配置" /><br /><sub>单应用五槽配置与特性</sub></td>
       <td align="center"><img src="screenshots/lab.png" width="200" alt="字体测试" /><br /><sub>内置字体测试与 92 语种验收</sub></td>
-      <td align="center"><img src="screenshots/studio.png" width="200" alt="字体修改" /><br /><sub>18 大离线字体修改工具</sub></td>
+      <td align="center"><img src="screenshots/studio.png" width="200" alt="字体修改" /><br /><sub>离线字体修改工具</sub></td>
     </tr>
   </table>
 </div>
@@ -60,7 +60,7 @@
 | **可变字重微调与水土不服专治** | 单应用支持各槽位独立 `100–900` 字重偏移微调、**字号缩放（80%–120%）**（含共享进程防重复挂钩与防叠加保护）与 **禁止伪粗体（Fake Bold）**；静态字体自动识别并跳过。 |
 | **精准放行与深度加固** | 同步刷新底层 `libhwui` 默认字体指针与 OEM 系统字体表（含斜体路由，兼容 Discord 等 React Native 控件并统一微信主列表等自绘界面）；内置彩色字表（`CBDT/COLR/sbix/SVG`）与 `cmap` 快检自动保护彩色 Emoji 与 PUA 图标字体；支持单应用 **放行字体关键字白名单** 及 **等宽字体（Monospace）** 独立三态控制。 |
 
-### 2. 原创内置字体测试（Font Lab）
+### 2. 内置字体测试（Font Lab）
 从首页「当前系统字体」卡片、字体库或工具模式底栏即可直达，无需额外安装第三方测试软件：
 - **多子字体与自由切库**：支持系统字体与库内任意字库（含 `.ttc` / `.otc` 子字体切换与 `.woff` / `.woff2` 离线解码预览）即时切换测试。
 - **全量极限验收 & 92 语种验收清单**：默认清爽展示苏轼《赤壁赋》，支持一键切换**全量极限验收**、**国 あ G 8**、**易混字符与标点**等预设，以及可搜索的 **92 语种世界多语种验收清单**（自动标灰缺字）；支持收藏自定义样文并随配置备份还原。
