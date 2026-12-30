@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: '存放字体包的 Release 标签（默认 qa-fonts，私有库自动免密拉取）'
+        description: '私有字体库的 Release 标签（默认 qa-fonts）'
         required: false
         default: 'qa-fonts'
       profile:
@@ -39,10 +39,6 @@ on:
         default: 'M1_THIN22,M1_BOLD25,M1_BOLD47,M2_THIN22,M2_BOLD25,M2_BOLD47'
       extra_chars:
         description: '可选：额外追加测试字（如：嚼霉雅）'
-        required: false
-        default: ''
-      font_zip_url:
-        description: '可选：自定义字体包直链 URL（留空则自动拉取 Release qa-fonts）'
         required: false
         default: ''
 
@@ -121,23 +117,21 @@ jobs:
               sys.exit(1)
           PY
 
-      - name: 准备待测字体包
+      - name: 从私有字体库拉取待测字体包
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.QA_FONTS_TOKEN || github.token }}
+          QA_FONTS_REPO: ${{ secrets.QA_FONTS_REPO }}
           RELEASE_TAG: ${{ inputs.release_tag }}
-          FONT_ZIP_URL: ${{ inputs.font_zip_url }}
         run: |
           set -euo pipefail
           mkdir -p /tmp/qa_fonts /tmp/qa_raw /tmp/qa_out
 
-          if [ -n "$FONT_ZIP_URL" ]; then
-            curl -fL "$FONT_ZIP_URL" -o /tmp/qa_raw/custom_fonts.zip
-          elif [ -n "$RELEASE_TAG" ]; then
-            gh release download "$RELEASE_TAG" --dir /tmp/qa_raw --clobber || echo "未找到 Release $RELEASE_TAG，继续检查 qa-fonts/ 目录..."
-          fi
-
-          if [ -d "qa-fonts" ]; then
-            cp -r qa-fonts/. /tmp/qa_raw/ || true
+          if [ -n "$QA_FONTS_REPO" ]; then
+            echo "正在从私有库拉取 Release ($RELEASE_TAG)..."
+            gh release download "$RELEASE_TAG" --repo "$QA_FONTS_REPO" --dir /tmp/qa_raw --clobber
+          else
+            echo "未配置 QA_FONTS_REPO，尝试从当前仓库 Release ($RELEASE_TAG) 拉取..."
+            gh release download "$RELEASE_TAG" --dir /tmp/qa_raw --clobber
           fi
 
           shopt -s nullglob
@@ -167,9 +161,8 @@ jobs:
 
           COUNT=$(find /tmp/qa_fonts -type f \( -iname "*.ttf" -o -iname "*.ttc" -o -iname "*.otf" -o -iname "*.woff" -o -iname "*.woff2" \) | wc -l)
           echo "已就绪字体数量：$COUNT"
-          ls -lh /tmp/qa_fonts
           if [ "$COUNT" -eq 0 ]; then
-            echo "::error::未找到待测字体！请在 Releases 新建标签 qa-fonts 上传 字体.zip / 字体2.zip。"
+            echo "::error::未拉取到任何字体，请检查私有库 Release 标签 qa-fonts 及 QA_FONTS_TOKEN / QA_FONTS_REPO 配置。"
             exit 1
           fi
 
