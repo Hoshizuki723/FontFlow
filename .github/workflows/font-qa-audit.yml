@@ -1,0 +1,205 @@
+name: FontFlow 云端真引擎全自动巡检
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: '存放字体包的 Release 标签（默认 qa-fonts，私有库自动免密拉取）'
+        required: false
+        default: 'qa-fonts'
+      profile:
+        description: '巡检范围（core=模式1+模式2共6组黄金档 | full=16组全矩阵 | custom=自定义）'
+        type: choice
+        required: false
+        default: 'core'
+        options:
+          - core
+          - full
+          - custom
+      charset:
+        description: '测试字集（24=高频死穴快筛 | 200=全结构拉网）'
+        type: choice
+        required: false
+        default: '24'
+        options:
+          - '24'
+          - '200'
+      vf_check:
+        description: '是否同时体检 VF 可变字重(gvar)端点锁死与中间档插值'
+        type: boolean
+        required: false
+        default: true
+      source_zip:
+        description: '可选：指定源码压缩包文件名（留空自动选仓库里最新 rXX 的压缩包）'
+        required: false
+        default: ''
+      scenarios:
+        description: '仅 profile=custom 时生效（逗号分隔，如 M1_THIN10,M1_BOLD68）'
+        required: false
+        default: 'M1_THIN22,M1_BOLD25,M1_BOLD47,M2_THIN22,M2_BOLD25,M2_BOLD47'
+      extra_chars:
+        description: '可选：额外追加测试字（如：嚼霉雅）'
+        required: false
+        default: ''
+      font_zip_url:
+        description: '可选：自定义字体包直链 URL（留空则自动拉取 Release qa-fonts）'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  font-qa-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 28
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+
+      - name: 配置 JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: 配置 Gradle 9.2.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.2.1'
+
+      - name: 自动定位并解压最新源码包
+        env:
+          INPUT_SOURCE_ZIP: ${{ inputs.source_zip }}
+        run: |
+          set -euo pipefail
+          python3 - << 'PY'
+          import os, re, sys, zipfile
+
+          req = os.environ.get("INPUT_SOURCE_ZIP", "").strip()
+          candidates = []
+          for root, dirs, files in os.walk("."):
+              dirs[:] = [d for d in dirs if d not in (".git", ".gradle", "build")]
+              for fn in files:
+                  if not fn.lower().endswith(".zip"):
+                      continue
+                  full = os.path.join(root, fn)
+                  if req and fn != req and full.lstrip("./") != req.lstrip("./"):
+                      continue
+                  try:
+                      with zipfile.ZipFile(full) as zf:
+                          names = zf.namelist()
+                          if any(n == "app/build.gradle.kts" or n.endswith("/app/build.gradle.kts") for n in names):
+                              m = re.search(r"r(\d+)", fn, re.I)
+                              rnum = int(m.group(1)) if m else -1
+                              candidates.append((rnum, fn, full))
+                  except Exception:
+                      pass
+
+          env_file = os.environ["GITHUB_ENV"]
+          if candidates:
+              candidates.sort(key=lambda x: (x[0], x[1]), reverse=True)
+              chosen = candidates[0][2]
+              print(f"选中最新源码压缩包: {chosen}")
+              out_dir = "/tmp/ff_src"
+              os.makedirs(out_dir, exist_ok=True)
+              with zipfile.ZipFile(chosen) as zf:
+                  zf.extractall(out_dir)
+              src_root = out_dir
+              for r, _, fs in os.walk(out_dir):
+                  if "build.gradle.kts" in fs and os.path.basename(r) == "app":
+                      src_root = os.path.dirname(r)
+                      break
+              with open(env_file, "a") as ef:
+                  ef.write(f"SRC_DIR={src_root}\n")
+          elif os.path.isfile("app/build.gradle.kts"):
+              print("未发现源码压缩包，直接使用仓库根目录源码")
+              with open(env_file, "a") as ef:
+                  ef.write(f"SRC_DIR={os.getcwd()}\n")
+          else:
+              print("::error::未找到 FontFlow 源码压缩包或 app/build.gradle.kts！")
+              sys.exit(1)
+          PY
+
+      - name: 准备待测字体包
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          FONT_ZIP_URL: ${{ inputs.font_zip_url }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/qa_fonts /tmp/qa_raw /tmp/qa_out
+
+          if [ -n "$FONT_ZIP_URL" ]; then
+            curl -fL "$FONT_ZIP_URL" -o /tmp/qa_raw/custom_fonts.zip
+          elif [ -n "$RELEASE_TAG" ]; then
+            gh release download "$RELEASE_TAG" --dir /tmp/qa_raw --clobber || echo "未找到 Release $RELEASE_TAG，继续检查 qa-fonts/ 目录..."
+          fi
+
+          if [ -d "qa-fonts" ]; then
+            cp -r qa-fonts/. /tmp/qa_raw/ || true
+          fi
+
+          shopt -s nullglob
+          for z in /tmp/qa_raw/*.zip; do
+            echo "解压字体包 $z ..."
+            python3 - "$z" "/tmp/qa_fonts" << 'PY'
+          import sys, zipfile, os
+          zpath, outdir = sys.argv[1], sys.argv[2]
+          with zipfile.ZipFile(zpath) as zf:
+              for info in zf.infolist():
+                  if info.is_dir(): continue
+                  raw_name = info.filename
+                  if "__MACOSX" in raw_name or os.path.basename(raw_name).startswith("._"): continue
+                  if not (info.flag_bits & 0x800):
+                      try:
+                          raw_name = raw_name.encode("cp437").decode("gbk")
+                      except Exception:
+                          pass
+                  base = os.path.basename(raw_name)
+                  if not base: continue
+                  with zf.open(info) as src, open(os.path.join(outdir, base), "wb") as out:
+                      out.write(src.read())
+          PY
+          done
+
+          find /tmp/qa_raw -maxdepth 3 -type f \( -iname "*.ttf" -o -iname "*.ttc" -o -iname "*.otf" -o -iname "*.woff" -o -iname "*.woff2" \) -exec cp -f {} /tmp/qa_fonts/ \;
+
+          COUNT=$(find /tmp/qa_fonts -type f \( -iname "*.ttf" -o -iname "*.ttc" -o -iname "*.otf" -o -iname "*.woff" -o -iname "*.woff2" \) | wc -l)
+          echo "已就绪字体数量：$COUNT"
+          ls -lh /tmp/qa_fonts
+          if [ "$COUNT" -eq 0 ]; then
+            echo "::error::未找到待测字体！请在 Releases 新建标签 qa-fonts 上传 字体.zip / 字体2.zip。"
+            exit 1
+          fi
+
+      - name: 运行真机同源 Kotlin 引擎严苛全自动巡检
+        env:
+          FONTFLOW_QA_DIR: /tmp/qa_fonts
+          FONTFLOW_QA_OUT: /tmp/qa_out
+          FONTFLOW_QA_PROFILE: ${{ inputs.profile }}
+          FONTFLOW_QA_CHARSET: ${{ inputs.charset }}
+          FONTFLOW_QA_VF_CHECK: ${{ inputs.vf_check }}
+          FONTFLOW_QA_SCENARIOS: ${{ inputs.scenarios }}
+          FONTFLOW_QA_EXTRA_CHARS: ${{ inputs.extra_chars }}
+        run: |
+          set -euo pipefail
+          cd "$SRC_DIR"
+          gradle :app:testDebugUnitTest --tests "io.github.fontflow.FontQualityAuditTest" --rerun-tasks --info
+
+      - name: 在 Actions 页面输出巡检战报
+        if: always()
+        run: |
+          if [ -f /tmp/qa_out/summary.md ]; then
+            cat /tmp/qa_out/summary.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "未生成巡检报告，请查看上方 Gradle 日志。" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: 上传全量总览图、特写抓错图与 JSON 战报
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fontflow-qa-report-${{ github.run_number }}
+          path: /tmp/qa_out/
+          retention-days: 14
