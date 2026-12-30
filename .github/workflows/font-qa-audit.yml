@@ -69,8 +69,14 @@ jobs:
           INPUT_SOURCE_ZIP: ${{ inputs.source_zip }}
         run: |
           set -euo pipefail
-          python3 - << 'PY'
+          python3 - << 'PY' 2>&1 | tee /tmp/qa_src.log
           import os, re, sys, zipfile
+
+          def fail(msg):
+              with open("/tmp/qa_fail_reason.txt", "w", encoding="utf-8") as f:
+                  f.write(f"### ❌ 失败步骤：自动定位并解压源码包\n\n{msg}\n")
+              print(f"::error::{msg}")
+              sys.exit(1)
 
           req = os.environ.get("INPUT_SOURCE_ZIP", "").strip()
           candidates = []
@@ -113,30 +119,95 @@ jobs:
               with open(env_file, "a") as ef:
                   ef.write(f"SRC_DIR={os.getcwd()}\n")
           else:
-              print("::error::未找到 FontFlow 源码压缩包或 app/build.gradle.kts！")
-              sys.exit(1)
+              fail("未在仓库中找到包含 app/build.gradle.kts 的 FontFlow 源码压缩包。")
           PY
 
       - name: 从私有字体库拉取待测字体包
         env:
           GH_TOKEN: ${{ secrets.QA_FONTS_TOKEN || github.token }}
+          HAS_CUSTOM_TOKEN: ${{ secrets.QA_FONTS_TOKEN != '' }}
           QA_FONTS_REPO: ${{ secrets.QA_FONTS_REPO }}
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           set -euo pipefail
           mkdir -p /tmp/qa_fonts /tmp/qa_raw /tmp/qa_out
 
-          if [ -n "$QA_FONTS_REPO" ]; then
-            echo "正在从私有库拉取 Release ($RELEASE_TAG)..."
-            gh release download "$RELEASE_TAG" --repo "$QA_FONTS_REPO" --dir /tmp/qa_raw --clobber
-          else
-            echo "未配置 QA_FONTS_REPO，尝试从当前仓库 Release ($RELEASE_TAG) 拉取..."
-            gh release download "$RELEASE_TAG" --dir /tmp/qa_raw --clobber
+          REPO="$(echo "${QA_FONTS_REPO:-}" | tr -d '\r\n ')"
+          TAG="$(echo "${RELEASE_TAG:-qa-fonts}" | tr -d '\r\n ')"
+
+          write_fail() {
+            {
+              echo "### ❌ 失败步骤：从私有字体库拉取待测字体包"
+              echo ""
+              echo "$1"
+              if [ -s /tmp/qa_gh_err.log ]; then
+                echo ""
+                echo "**原始报错输出：**"
+                echo '```text'
+                cat /tmp/qa_gh_err.log
+                echo '```'
+              fi
+            } > /tmp/qa_fail_reason.txt
+            echo "::error::$1"
+            exit 1
+          }
+
+          if [ -z "$REPO" ]; then
+            write_fail "主仓库 Secret \`QA_FONTS_REPO\` 未配置或为空。请到主仓库 Settings → Secrets and variables → Actions 新建 \`QA_FONTS_REPO\`，值填 \`Hoshizuki723/fontflow-qa-fonts\`。"
+          fi
+
+          if [ "$HAS_CUSTOM_TOKEN" != "true" ]; then
+            write_fail "主仓库 Secret \`QA_FONTS_TOKEN\` 未配置或为空。跨私有库拉字体必须配置 Fine-grained Token（仅勾选 fontflow-qa-fonts 且给 Contents: Read-only 权限）。"
+          fi
+
+          # 1. 先检查 Token 是否能访问私有仓库本身
+          if ! gh api "repos/$REPO" >/dev/null 2>/tmp/qa_gh_err.log; then
+            write_fail "无法访问私有字体库！请逐项核对：\n1. \`QA_FONTS_REPO\` 是否严格为 \`用户名/fontflow-qa-fonts\`（无多余空格或 https://）；\n2. \`QA_FONTS_TOKEN\` 是否已勾选该私有库，并开启 **Repository permissions → Contents: Read-only**；\n3. Token 是否未过期、复制时没有截断。"
+          fi
+
+          # 2. 尝试按指定标签下载；失败则自动检查所有 Release（并兼容标签名差异）
+          if ! gh release download "$TAG" --repo "$REPO" --dir /tmp/qa_raw --clobber 2>/tmp/qa_gh_err.log; then
+            echo "按标签 [$TAG] 拉取失败，自动检测私有库 Release 列表..."
+            gh api "repos/$REPO/releases" > /tmp/qa_releases.json 2>>/tmp/qa_gh_err.log || true
+            FALLBACK_TAG="$(python3 - << 'PY'
+          import json
+          try:
+              data = json.load(open("/tmp/qa_releases.json", encoding="utf-8"))
+              if isinstance(data, list):
+                  pub = [r for r in data if not r.get("draft") and len(r.get("assets", [])) > 0]
+                  if pub:
+                      print(pub[0].get("tag_name", ""))
+          except Exception:
+              pass
+          PY
+            )"
+
+            if [ -n "$FALLBACK_TAG" ]; then
+              echo "未找到标签 [$TAG]，已自动回落到最新已发布 Release：[$FALLBACK_TAG]"
+              gh release download "$FALLBACK_TAG" --repo "$REPO" --dir /tmp/qa_raw --clobber 2>/tmp/qa_gh_err.log \vert{}\vert{} write_fail "回落下载 Release \`$FALLBACK_TAG\` 失败。"
+            else
+              DIAG="$(python3 - << 'PY'
+          import json
+          try:
+              data = json.load(open("/tmp/qa_releases.json", encoding="utf-8"))
+              if not isinstance(data, list) or len(data) == 0:
+                  print("私有库里目前 **没有任何 Release**（或者你存成了 Draft 草稿，请进私有库 Releases 点编辑再点绿色 **Publish release** 正式发布）。")
+              else:
+                  lines = ["私有库能正常访问，但没找到可用的已发布 Release 附件："]
+                  for r in data[:5]:
+                      st = "草稿(Draft，请点正式发布！)" if r.get("draft") else "已发布"
+                      lines.append(f"- 标签 `{r.get('tag_name')}` | 状态：{st} | 附件数：{len(r.get('assets', []))}")
+                  print("\n".join(lines))
+          except Exception as e:
+              print(f"读取私有库 Release 列表失败：{e}")
+          PY
+              )"
+              write_fail "$DIAG"
+            fi
           fi
 
           shopt -s nullglob
           for z in /tmp/qa_raw/*.zip; do
-            echo "解压字体包 $z ..."
             python3 - "$z" "/tmp/qa_fonts" << 'PY'
           import sys, zipfile, os
           zpath, outdir = sys.argv[1], sys.argv[2]
@@ -162,8 +233,7 @@ jobs:
           COUNT=$(find /tmp/qa_fonts -type f \( -iname "*.ttf" -o -iname "*.ttc" -o -iname "*.otf" -o -iname "*.woff" -o -iname "*.woff2" \) | wc -l)
           echo "已就绪字体数量：$COUNT"
           if [ "$COUNT" -eq 0 ]; then
-            echo "::error::未拉取到任何字体，请检查私有库 Release 标签 qa-fonts 及 QA_FONTS_TOKEN / QA_FONTS_REPO 配置。"
-            exit 1
+            write_fail "Release 已下载成功，但里面未找到任何 \`.ttf / .ttc / .otf / .woff / .woff2\` 字体文件（请检查上传的 zip 是否为空或格式错误）。"
           fi
 
       - name: 运行真机同源 Kotlin 引擎严苛全自动巡检
@@ -178,15 +248,43 @@ jobs:
         run: |
           set -euo pipefail
           cd "$SRC_DIR"
-          gradle :app:testDebugUnitTest --tests "io.github.fontflow.FontQualityAuditTest" --rerun-tasks --info
+          gradle :app:testDebugUnitTest --tests "io.github.fontflow.FontQualityAuditTest" --rerun-tasks --info 2>&1 | tee /tmp/qa_gradle.log
 
-      - name: 在 Actions 页面输出巡检战报
+      - name: 在 Actions 页面直接输出巡检战报或报错详情
         if: always()
         run: |
           if [ -f /tmp/qa_out/summary.md ]; then
             cat /tmp/qa_out/summary.md >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "未生成巡检报告，请查看上方 Gradle 日志。" >> "$GITHUB_STEP_SUMMARY"
+            {
+              echo "## ❌ FontFlow 云端巡检运行中断 — 报错详情直出"
+              echo ""
+              if [ -f /tmp/qa_fail_reason.txt ]; then
+                cat /tmp/qa_fail_reason.txt
+              elif [ -f /tmp/qa_gradle.log ]; then
+                echo "### Gradle 编译 / 巡检报错摘录"
+                echo '```text'
+                python3 - << 'PY'
+          lines = open("/tmp/qa_gradle.log", encoding="utf-8", errors="replace").read().splitlines()
+          key = [l for l in lines if any(k in l for k in ("e: ", "FAILURE:", "What went wrong:", "Exception", "Error:", "Caused by:", "FAILED"))]
+          if key:
+              print("=== 关键错误行 ===")
+              for l in key[-45:]:
+                  print(l)
+              print("\n=== 日志末尾 60 行 ===")
+          for l in lines[-60:]:
+              print(l)
+          PY
+                echo '```'
+              elif [ -f /tmp/qa_src.log ]; then
+                echo "### 源码解包日志"
+                echo '```text'
+                tail -n 50 /tmp/qa_src.log
+                echo '```'
+              else
+                echo "任务在前置环境配置阶段中断，未产生运行日志。"
+              fi
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: 上传全量总览图、特写抓错图与 JSON 战报
