@@ -8,14 +8,23 @@ on:
         required: false
         default: 'qa-fonts'
       profile:
-        description: '巡检范围（core=6机并行跑模式1+2黄金档 | full=8机并行跑16组全矩阵 | custom=自定义）'
+        description: '巡检范围（vf_visual=真VF阶梯+正文瀑布图+可下载VF | core=6机显微镜 | full=8机全矩阵 | custom=自定义）'
         type: choice
         required: false
-        default: 'core'
+        default: 'vf_visual'
         options:
+          - vf_visual
           - core
           - full
           - custom
+      font_set:
+        description: '仅 profile=vf_visual 时生效（rep9=9款3类核心代表字快检 | all=21款全量验收）'
+        type: choice
+        required: false
+        default: 'rep9'
+        options:
+          - rep9
+          - all
       charset:
         description: '字集规模（24=极速死穴 | multilang=240字全语种精锐 | all=100%全字库全语言全字符扫荡）'
         type: choice
@@ -31,7 +40,7 @@ on:
         required: false
         default: true
       source_zip:
-        description: '可选：指定源码压缩包文件名（留空自动选仓库里最新 rXX 的压缩包）'
+        description: '可选：指定源码压缩包文件名（留空自动选最新 stable-with-qa-vN 或最新 rXX 压缩包）'
         required: false
         default: ''
       scenarios:
@@ -56,39 +65,53 @@ jobs:
         id: build-matrix
         env:
           INPUT_PROFILE: ${{ inputs.profile }}
+          INPUT_FONT_SET: ${{ inputs.font_set }}
           INPUT_SCENARIOS: ${{ inputs.scenarios }}
           INPUT_VF: ${{ inputs.vf_check }}
         run: |
           python3 - << 'PY'
           import json, os
 
-          prof = os.environ.get("INPUT_PROFILE", "core").strip().lower()
+          prof = os.environ.get("INPUT_PROFILE", "vf_visual").strip().lower()
+          fset = os.environ.get("INPUT_FONT_SET", "rep9").strip().lower()
           vf = os.environ.get("INPUT_VF", "true").strip().lower() == "true"
           custom = os.environ.get("INPUT_SCENARIOS", "").strip()
 
-          if prof == "full":
+          if prof == "vf_visual":
+              if fset == "all":
+                  shards = [
+                      {"id": "VF_ALL_1", "scenarios": "", "vf": "none", "shardIdx": "0", "shardTot": "3"},
+                      {"id": "VF_ALL_2", "scenarios": "", "vf": "none", "shardIdx": "1", "shardTot": "3"},
+                      {"id": "VF_ALL_3", "scenarios": "", "vf": "none", "shardIdx": "2", "shardTot": "3"},
+                  ]
+              else:
+                  shards = [
+                      {"id": "VF_REP_1", "scenarios": "", "vf": "none", "shardIdx": "0", "shardTot": "2"},
+                      {"id": "VF_REP_2", "scenarios": "", "vf": "none", "shardIdx": "1", "shardTot": "2"},
+                  ]
+          elif prof == "full":
               shards = [
-                  {"id": "S1_M1_THIN",   "scenarios": "M1_THIN10,M1_THIN22",            "vf": "smart" if vf else "none"},
-                  {"id": "S2_M1_B14_25", "scenarios": "M1_BOLD14,M1_BOLD25",            "vf": "none"},
-                  {"id": "S3_M1_B47_68", "scenarios": "M1_BOLD47,M1_BOLD68",            "vf": "none"},
-                  {"id": "S4_M1_LEVELS", "scenarios": "M1_BOLD47_STRONG,M1_BOLD47_STD", "vf": "none"},
-                  {"id": "S5_M2_THIN",   "scenarios": "M2_THIN10,M2_THIN22",            "vf": "classic" if vf else "none"},
-                  {"id": "S6_M2_B14_25", "scenarios": "M2_BOLD14,M2_BOLD25",            "vf": "none"},
-                  {"id": "S7_M2_B47_68", "scenarios": "M2_BOLD47,M2_BOLD68",            "vf": "none"},
-                  {"id": "S8_M2_LEVELS", "scenarios": "M2_BOLD47_STRONG,M2_BOLD47_STD", "vf": "none"},
+                  {"id": "S1_M1_THIN",   "scenarios": "M1_THIN10,M1_THIN22",            "vf": "smart" if vf else "none", "shardIdx": "", "shardTot": ""},
+                  {"id": "S2_M1_B14_25", "scenarios": "M1_BOLD14,M1_BOLD25",            "vf": "none", "shardIdx": "", "shardTot": ""},
+                  {"id": "S3_M1_B47_68", "scenarios": "M1_BOLD47,M1_BOLD68",            "vf": "none", "shardIdx": "", "shardTot": ""},
+                  {"id": "S4_M1_LEVELS", "scenarios": "M1_BOLD47_STRONG,M1_BOLD47_STD", "vf": "none", "shardIdx": "", "shardTot": ""},
+                  {"id": "S5_M2_THIN",   "scenarios": "M2_THIN10,M2_THIN22",            "vf": "classic" if vf else "none", "shardIdx": "", "shardTot": ""},
+                  {"id": "S6_M2_B14_25", "scenarios": "M2_BOLD14,M2_BOLD25",            "vf": "none", "shardIdx": "", "shardTot": ""},
+                  {"id": "S7_M2_B47_68", "scenarios": "M2_BOLD47,M2_BOLD68",            "vf": "none", "shardIdx": "", "shardTot": ""},
+                  {"id": "S8_M2_LEVELS", "scenarios": "M2_BOLD47_STRONG,M2_BOLD47_STD", "vf": "none", "shardIdx": "", "shardTot": ""},
               ]
           elif prof == "custom" and custom:
               shards = [
-                  {"id": "CUSTOM", "scenarios": custom, "vf": "true" if vf else "none"}
+                  {"id": "CUSTOM", "scenarios": custom, "vf": "true" if vf else "none", "shardIdx": "", "shardTot": ""}
               ]
           else:
               shards = [
-                  {"id": "M1_THIN22", "scenarios": "M1_THIN22", "vf": "smart" if vf else "none"},
-                  {"id": "M1_BOLD25", "scenarios": "M1_BOLD25", "vf": "none"},
-                  {"id": "M1_BOLD47", "scenarios": "M1_BOLD47", "vf": "none"},
-                  {"id": "M2_THIN22", "scenarios": "M2_THIN22", "vf": "classic" if vf else "none"},
-                  {"id": "M2_BOLD25", "scenarios": "M2_BOLD25", "vf": "none"},
-                  {"id": "M2_BOLD47", "scenarios": "M2_BOLD47", "vf": "none"},
+                  {"id": "M1_THIN22", "scenarios": "M1_THIN22", "vf": "smart" if vf else "none", "shardIdx": "", "shardTot": ""},
+                  {"id": "M1_BOLD25", "scenarios": "M1_BOLD25", "vf": "none", "shardIdx": "", "shardTot": ""},
+                  {"id": "M1_BOLD47", "scenarios": "M1_BOLD47", "vf": "none", "shardIdx": "", "shardTot": ""},
+                  {"id": "M2_THIN22", "scenarios": "M2_THIN22", "vf": "classic" if vf else "none", "shardIdx": "", "shardTot": ""},
+                  {"id": "M2_BOLD25", "scenarios": "M2_BOLD25", "vf": "none", "shardIdx": "", "shardTot": ""},
+                  {"id": "M2_BOLD47", "scenarios": "M2_BOLD47", "vf": "none", "shardIdx": "", "shardTot": ""},
               ]
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
@@ -148,16 +171,21 @@ jobs:
                       with zipfile.ZipFile(full) as zf:
                           names = zf.namelist()
                           if any(n == "app/build.gradle.kts" or n.endswith("/app/build.gradle.kts") for n in names):
-                              m = re.search(r"r(\d+)", fn, re.I)
-                              rnum = int(m.group(1)) if m else -1
-                              candidates.append((rnum, fn, full))
+                              m_r = re.search(r"(?:^|[-_.])r(\d+)(?:[-_.]|$)", fn, re.I)
+                              rnum = int(m_r.group(1)) if m_r else -1
+                              m_v = re.search(r"-v(\d+)(?:\.zip)?$", fn, re.I)
+                              vnum = int(m_v.group(1)) if m_v else -1
+                              is_stable_qa = "stable-with-qa" in fn.lower()
+                              # Priority: future r71+ > stable-with-qa-vN (sorted by vN) > legacy r<=70 > other zips
+                              tier = 3 if rnum >= 71 else (2 if is_stable_qa else (1 if rnum >= 0 else 0))
+                              candidates.append((tier, rnum, vnum, fn, full))
                   except Exception:
                       pass
 
           env_file = os.environ["GITHUB_ENV"]
           if candidates:
-              candidates.sort(key=lambda x: (x[0], x[1]), reverse=True)
-              chosen = candidates[0][2]
+              candidates.sort(key=lambda x: (x[0], x[1], x[2], x[3]), reverse=True)
+              chosen = candidates[0][4]
               print(f"选中最新源码压缩包: {chosen}")
               out_dir = "/tmp/ff_src"
               os.makedirs(out_dir, exist_ok=True)
@@ -274,6 +302,9 @@ jobs:
           FONTFLOW_QA_SCENARIOS: ${{ matrix.shard.scenarios }}
           FONTFLOW_QA_VF_CHECK: ${{ matrix.shard.vf }}
           FONTFLOW_QA_EXTRA_CHARS: ${{ inputs.extra_chars }}
+          FONTFLOW_QA_FONT_SET: ${{ inputs.font_set }}
+          FONTFLOW_QA_SHARD_INDEX: ${{ matrix.shard.shardIdx }}
+          FONTFLOW_QA_SHARD_TOTAL: ${{ matrix.shard.shardTot }}
         run: |
           set -euo pipefail
           cd "$SRC_DIR"
@@ -332,6 +363,7 @@ jobs:
       - name: 合并总战报并直出到 Actions Summary 首页
         env:
           INPUT_PROFILE: ${{ inputs.profile }}
+          INPUT_FONT_SET: ${{ inputs.font_set }}
           INPUT_CHARSET: ${{ inputs.charset }}
         run: |
           python3 - << 'PY'
@@ -350,8 +382,10 @@ jobs:
 
           all_results = []
           all_vf = []
+          all_vf_visual = []
           all_skipped = set()
-          profile = os.environ.get("INPUT_PROFILE", "core")
+          profile = os.environ.get("INPUT_PROFILE", "vf_visual")
+          font_set = os.environ.get("INPUT_FONT_SET", "rep9")
           charset = os.environ.get("INPUT_CHARSET", "multilang")
 
           for p in shard_jsons:
@@ -359,6 +393,7 @@ jobs:
                   d = json.load(open(p, encoding="utf-8"))
                   all_results.extend(d.get("results", []))
                   all_vf.extend(d.get("vfGvarChecks", []))
+                  all_vf_visual.extend(d.get("vfVisualResults", []))
                   for sk in d.get("skipped", []):
                       all_skipped.add(sk)
               except Exception as e:
@@ -366,13 +401,17 @@ jobs:
 
           all_results.sort(key=lambda r: (sc_rank.get(r["scenario"], 99), r["font"]))
           all_vf.sort(key=lambda v: (0 if v["status"] == "FAIL" else 1, v.get("algo", ""), v["font"]))
+          cls_rank = {"sans_round": 0, "serif": 1, "calligraphic": 2}
+          all_vf_visual.sort(key=lambda r: (cls_rank.get(r.get("fontClassId", ""), 9), r["font"]))
 
           unified_json = {
-              "mode": "STRICT_V4_MERGED",
+              "mode": "VF_VISUAL_MERGED" if all_vf_visual else "STRICT_V5_MERGED",
               "profile": profile,
+              "fontSet": font_set,
               "charset": charset,
               "shardCount": len(shard_jsons),
               "skipped": sorted(all_skipped),
+              "vfVisualResults": all_vf_visual,
               "vfGvarChecks": all_vf,
               "results": all_results,
           }
@@ -380,10 +419,37 @@ jobs:
               json.dump(unified_json, f, ensure_ascii=False, indent=2)
 
           lines = []
-          if not all_results and shard_errors:
+          if not all_results and not all_vf_visual and shard_errors:
               lines.append("# ❌ FontFlow 云端多机并行巡检中断 — 报错详情直出\n")
               for ep in shard_errors:
                   lines.append(open(ep, encoding="utf-8").read())
+          elif all_vf_visual:
+              p_cnt = sum(1 for r in all_vf_visual if r["status"] == "PASS")
+              w_cnt = sum(1 for r in all_vf_visual if r["status"] == "WARN")
+              f_cnt = sum(1 for r in all_vf_visual if r["status"] == "FAIL")
+              tot_fuse = sum(r.get("fuseRescued", 0) for r in all_vf_visual)
+              lines.append("# FontFlow 真 VF 阶梯 & 段落排版验收报告（`vf_visual`）\n")
+              lines.append(f"- **字库范围**：`{font_set.upper()}`（实测 **{len(all_vf_visual)}** 款真 VF · ✅ {p_cnt} / ⚠️ {w_cnt} / ❌ {f_cnt} · 单字防倒挂保险丝兜底 **{tot_fuse}** 字）")
+              if all_skipped:
+                  lines.append(f"- **跳过字库**：{', '.join(sorted(all_skipped))}")
+              lines.append("- **产物说明**：附件中包含每款字的 **`VF_LADDER_*.png`**（6 档同排阶梯）、**`VF_WATERFALL_*.png`**（真实字距正文瀑布图）与 **`vf_fonts/*_VF_W100-W800.ttf`**（可直接下载装机或网页拉滑块的真 VF）\n")
+              if shard_errors:
+                  lines.append("## ⚠️ 部分分片运行异常\n")
+                  for ep in shard_errors:
+                      lines.append(open(ep, encoding="utf-8").read())
+              lines.append("| 状态 | 字体 | 3类分流 | 指纹(反差/直墙) | 细/粗参数 | 检字 | 保险丝 | 错位/翻转/断/堵 | 墨量阶梯 (W100→W400→W800) | 简/繁(W100 / W800) | 说明 |")
+              lines.append("| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |")
+              for r in all_vf_visual:
+                  badge = "✅ PASS" if r["status"] == "PASS" else ("⚠️ WARN" if r["status"] == "WARN" else "❌ FAIL")
+                  fp = f"{r['hvContrast']:.2f} / {r['orthoWallRatio']*100:.0f}%"
+                  xy = f"({r['thinX']},{r['thinY']}) / (+{r['boldX']},+{r['boldY']})"
+                  hard = f"{r['ptMismatch']}/{r['areaFlips']}/{r['strokeBreaks']}/{r['holeCollapses']}"
+                  ladder = f"{r['ink100']:.2f}→{r['ink250']:.2f}→1.00→{r['ink550']:.2f}→{r['ink700']:.2f}→{r['ink800']:.2f}"
+                  sd = f"{r['simpInk100']:.2f}/{r['denseInk100']:.2f} · {r['simpInk800']:.2f}/{r['denseInk800']:.2f}"
+                  lines.append(
+                      f"| {badge} | `{r['font']}` | {r['fontClass']} | {fp} | {xy} | {r['checked']} | {r['fuseRescued']} | {hard} | {ladder} | {sd} | {r['detail']} |"
+                  )
+              lines.append("")
           else:
               fonts = sorted({r["font"] for r in all_results})
               total_checks = sum(r.get("checked", 0) for r in all_results)
@@ -392,7 +458,7 @@ jobs:
               for r in all_results:
                   sc_titles[r["scenario"]] = r.get("scenarioTitle", r["scenario"])
 
-              lines.append("# FontFlow 真 Kotlin 引擎云端【严苛显微镜 v4 · 多机并行】全量战报\n")
+              lines.append("# FontFlow 真 Kotlin 引擎云端【严苛显微镜 v5 · 多机并行】全量战报\n")
               lines.append(f"- **巡检档位**：`{profile.upper()}`（{len(shard_jsons)} 机并行汇聚） · **字集模式**：`{charset.upper()}`（累计实测 **{total_checks:,}** 字次）")
               lines.append(f"- **实测字库数**：{len(fonts)} 款" + (f" · 跳过 {len(all_skipped)} 款" if all_skipped else ""))
               lines.append("- **校准死线**：512px 像素拓扑 + 各向异性残差吸坑 + 真轮廓断笔判定；10 项硬指标全 0 才算 PASS\n")
@@ -403,16 +469,19 @@ jobs:
                       lines.append(open(ep, encoding="utf-8").read())
 
               lines.append("## 一、分场景严苛通过率总览（模式 1 vs 模式 2）\n")
-              lines.append("| 场景 | 字数/库 | ✅ 全绿 | ⚠️ 预警 | ❌ 翻车 | 翻转 | 断/塌 | 堵孔 | 粘连 | 自交 | 尖刺 | 吸坑 | 折返 | 畸变 |")
-              lines.append("| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |")
+              lines.append("| 场景 | 字数/库 | 单字无错率 | ✅ 全绿 | ⚠️ 预警 | ❌ 翻车 | 翻转 | 断/塌 | 堵孔 | 粘连 | 自交 | 尖刺 | 吸坑 | 折返 | 畸变 |")
+              lines.append("| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |")
               for sc in scenarios_present:
                   rs = [r for r in all_results if r["scenario"] == sc]
                   p = sum(1 for r in rs if r["status"] == "PASS")
                   w = sum(1 for r in rs if r["status"] == "WARN")
                   fl = sum(1 for r in rs if r["status"] == "FAIL")
-                  avg_n = round(sum(r.get("checked", 0) for r in rs) / max(1, len(rs)))
+                  tot_g = sum(r.get("checked", 0) for r in rs)
+                  tot_fail_g = sum(r.get("fail", 0) for r in rs)
+                  ok_rate = ((tot_g - tot_fail_g) * 100.0 / tot_g) if tot_g > 0 else 100.0
+                  avg_n = round(tot_g / max(1, len(rs)))
                   lines.append(
-                      f"| **{sc_titles[sc]}** | {avg_n} | ✅ {p} | ⚠️ {w} | ❌ {fl} | "
+                      f"| **{sc_titles[sc]}** | {avg_n} | **{ok_rate:.2f}%** | ✅ {p} | ⚠️ {w} | ❌ {fl} | "
                       f"{sum(r['flips'] for r in rs)} | {sum(r['brk'] + r['collapse'] for r in rs)} | "
                       f"{sum(r['hole'] for r in rs)} | {sum(r['clump'] for r in rs)} | "
                       f"{sum(r['cross'] for r in rs)} | {sum(r['spike'] for r in rs)} | "
@@ -457,8 +526,8 @@ jobs:
               for sc in scenarios_present:
                   rs = sorted([r for r in all_results if r["scenario"] == sc], key=lambda r: (-r["fail"], -r["warn"], r["font"]))
                   lines.append(f"## 四、{sc_titles[sc]}（{sc}）逐字库战报\n")
-                  lines.append("| 状态 | 字体 | 检字 | FAIL字 | X/Y | 翻/断 | 孔/粘 | 交/刺 | 坑/折/畸 | 简/繁墨量 | 最惨翻车与预警 |")
-                  lines.append("| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |")
+                  lines.append("| 状态 | 字体 | 检字 | 无错率 | FAIL字 | X/Y | 翻/断 | 孔/粘 | 交/刺 | 坑/折/畸 | 简/繁墨量 | 最惨翻车与预警 |")
+                  lines.append("| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |")
                   for r in rs:
                       badge = "✅ PASS" if r["status"] == "PASS" else ("⚠️ WARN" if r["status"] == "WARN" else "❌ FAIL")
                       btags = []
@@ -472,8 +541,10 @@ jobs:
                           bstr = f"{bstr} · {r['balanceWarn']}" if bstr else r["balanceWarn"]
                       bstr = bstr or "—"
                       xy = f"{'+' if r['x']>0 else ''}{r['x']}/{'+' if r['y']>0 else ''}{r['y']}"
+                      chk_n = r.get('checked', 0)
+                      f_rate = ((chk_n - r['fail']) * 100.0 / chk_n) if chk_n > 0 else 100.0
                       lines.append(
-                          f"| {badge} | `{r['font']}` | {r.get('checked',0)} | {r['fail']} | {xy} | "
+                          f"| {badge} | `{r['font']}` | {chk_n} | {f_rate:.1f}% | {r['fail']} | {xy} | "
                           f"{r['flips']}/{r['brk']+r['collapse']} | {r['hole']}/{r['clump']} | "
                           f"{r['cross']}/{r['spike']} | {r['notch']}/{r['flipE']}/{r['distort']} | "
                           f"{r['simpInk']:.2f}/{r['denseInk']:.2f} | {bstr} |"
