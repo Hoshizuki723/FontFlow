@@ -28,7 +28,7 @@ on:
       prerelease:
         description: '标记为 Pre-release（开发版）'
         type: boolean
-        default: false
+        default: true
       release_notes:
         description: '更新日志'
         type: string
