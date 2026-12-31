@@ -432,12 +432,12 @@ jobs:
               lines.append(f"- **字库范围**：`{font_set.upper()}`（实测 **{len(all_vf_visual)}** 款真 VF · ✅ {p_cnt} / ⚠️ {w_cnt} / ❌ {f_cnt} · 单字防倒挂保险丝兜底 **{tot_fuse}** 字）")
               if all_skipped:
                   lines.append(f"- **跳过字库**：{', '.join(sorted(all_skipped))}")
-              lines.append("- **产物说明**：附件中包含每款字的 **`VF_LADDER_*.png`**（6 档同排阶梯）、**`VF_WATERFALL_*.png`**（真实字距正文瀑布图）与 **`vf_fonts/*_VF_W100-W800.ttf`**（可直接下载装机或网页拉滑块的真 VF）\n")
+              lines.append("- **产物说明**：附件中包含每款字的 **`VF_LADDER_*.png`**（6 档同排阶梯）、**`VF_WATERFALL_*.png`**（真实字距正文瀑布图）、**`VF_DEFECTS_*.png`**（若检出异常字则自动生成的特写叠图）与 **`vf_fonts/*_VF_W100-W800.ttf`**（可直接装机/网页拉滑块的真 VF）\n")
               if shard_errors:
                   lines.append("## ⚠️ 部分分片运行异常\n")
                   for ep in shard_errors:
                       lines.append(open(ep, encoding="utf-8").read())
-              lines.append("| 状态 | 字体 | 3类分流 | 指纹(反差/直墙) | 细/粗参数 | 检字 | 保险丝 | 错位/翻转/断/堵 | 墨量阶梯 (W100→W400→W800) | 简/繁(W100 / W800) | 说明 |")
+              lines.append("| 状态 | 字体 | 3类分流 | 指纹(反差/直墙) | 细/粗参数 | 检字 | 保险丝 | 错位/翻转/真断/堵 | 墨量阶梯 (W100→W400→W800) | 简/繁(W100 / W800) | 说明 |")
               lines.append("| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |")
               for r in all_vf_visual:
                   badge = "✅ PASS" if r["status"] == "PASS" else ("⚠️ WARN" if r["status"] == "WARN" else "❌ FAIL")
