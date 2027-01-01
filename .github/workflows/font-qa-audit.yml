@@ -171,14 +171,17 @@ jobs:
                       with zipfile.ZipFile(full) as zf:
                           names = zf.namelist()
                           if any(n == "app/build.gradle.kts" or n.endswith("/app/build.gradle.kts") for n in names):
-                              m_r = re.search(r"(?:^|[-_.])r(\d+)(?:[-_.]|$)", fn, re.I)
+                              m_sr = re.search(r"strict[-_.]r(\d+)(?:[-_.]|\.zip|$)", fn, re.I)
+                              srnum = int(m_sr.group(1)) if m_sr else -1
+                              m_r = re.search(r"(?:^|[-_.])r(\d+)(?:[-_.]|\.zip|$)", fn, re.I)
                               rnum = int(m_r.group(1)) if m_r else -1
                               m_v = re.search(r"-v(\d+)(?:\.zip)?$", fn, re.I)
                               vnum = int(m_v.group(1)) if m_v else -1
                               is_stable_qa = "stable-with-qa" in fn.lower()
-                              # Priority: future r71+ > stable-with-qa-vN (sorted by vN) > legacy r<=70 > other zips
-                              tier = 3 if rnum >= 71 else (2 if is_stable_qa else (1 if rnum >= 0 else 0))
-                              candidates.append((tier, rnum, vnum, fn, full))
+                              # Priority: strict-rN (tier 4) > legacy r71+ (tier 3) > stable-with-qa-vN (tier 2) > r<=70 (tier 1) > other
+                              tier = 4 if srnum >= 0 else (3 if rnum >= 71 else (2 if is_stable_qa else (1 if rnum >= 0 else 0)))
+                              eff_r = srnum if srnum >= 0 else rnum
+                              candidates.append((tier, eff_r, vnum, fn, full))
                   except Exception:
                       pass
 
@@ -437,13 +440,13 @@ jobs:
                   lines.append("## ⚠️ 部分分片运行异常\n")
                   for ep in shard_errors:
                       lines.append(open(ep, encoding="utf-8").read())
-              lines.append("| 状态 | 字体 | 3类分流 | 指纹(反差/直墙) | 细/粗参数 | 检字 | 保险丝 | 错位/翻转/真断/堵 | 墨量阶梯 (W100→W400→W800) | 简/繁(W100 / W800) | 说明 |")
+              lines.append("| 状态 | 字体 | 3类分流 | 指纹(反差/直墙) | 细/粗参数 | 检字 | 保险丝 | 错/翻/糊/断/堵/飞 | 墨量阶梯 (W100→W400→W800) | 简/繁(W100 / W800) | 说明 |")
               lines.append("| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |")
               for r in all_vf_visual:
                   badge = "✅ PASS" if r["status"] == "PASS" else ("⚠️ WARN" if r["status"] == "WARN" else "❌ FAIL")
                   fp = f"{r['hvContrast']:.2f} / {r['orthoWallRatio']*100:.0f}%"
                   xy = f"({r['thinX']},{r['thinY']}) / (+{r['boldX']},+{r['boldY']})"
-                  hard = f"{r['ptMismatch']}/{r['areaFlips']}/{r['strokeBreaks']}/{r['holeCollapses']}"
+                  hard = f"{r['ptMismatch']}/{r['areaFlips']}/{r.get('thinHoleBlobs',0)}/{r['strokeBreaks']}/{r['holeCollapses']}/{r.get('vertexFlyouts',0)}"
                   ladder = f"{r['ink100']:.2f}→{r['ink250']:.2f}→1.00→{r['ink550']:.2f}→{r['ink700']:.2f}→{r['ink800']:.2f}"
                   sd = f"{r['simpInk100']:.2f}/{r['denseInk100']:.2f} · {r['simpInk800']:.2f}/{r['denseInk800']:.2f}"
                   lines.append(
